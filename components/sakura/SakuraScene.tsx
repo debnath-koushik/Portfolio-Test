@@ -15,6 +15,7 @@ import SeasonController from "./SeasonController";
 import SakuraLighting from "./SakuraLighting";
 import FallingPetals from "./FallingPetals";
 import AtmosphericParticles from "./AtmosphericParticles";
+import SeasonalWind from "./SeasonalWind";
 import { lerp, smoothstep } from "./procedural";
 import {
   GROWTH_TOTAL,
@@ -118,19 +119,9 @@ function Experience({ progressRef }: { progressRef: RefObject<number> }) {
   const store = useSakura();
   const { quality } = store;
   const model = useSakuraModel(quality);
-  useEffect(() => {
-    (window as unknown as { __sakuraStats: unknown }).__sakuraStats = {
-      tier: quality.tier,
-      branches: model.tree.branches.length,
-      tips: model.tree.tips.length,
-      blossoms: model.blossoms.count,
-      leaves: model.leaves.count,
-      height: model.tree.height,
-      radius: model.tree.radius,
-      crownY: model.crownY,
-    };
-  }, [model, quality]);
-  const petals = Math.round(quality.petals * (store.reducedMotion ? 0.4 : 1));
+  const motionScale = store.reducedMotion ? 0.4 : 1;
+  const petals = Math.round(quality.petals * motionScale);
+  const wind = Math.round(quality.wind * motionScale);
 
   useFrame(() => {
     progressRef.current = Math.min(1, store.clock.growthT / GROWTH_TOTAL);
@@ -144,6 +135,7 @@ function Experience({ progressRef }: { progressRef: RefObject<number> }) {
       <AtmosphericParticles dust={quality.dust} snow={quality.snow} />
       <SakuraTree model={model} />
       <FallingPetals blossoms={model.blossoms} count={petals} />
+      <SeasonalWind count={wind} />
       <CameraRig model={model} />
       <OrbitControls
         makeDefault
@@ -174,7 +166,6 @@ export default function SakuraScene({ onStatus, apiRef, progressRef }: SakuraSce
   const [dpr, setDpr] = useState(store.quality.maxDpr);
 
   useEffect(() => {
-    (window as unknown as { __sakura: SakuraStore }).__sakura = store;
     store.setStatusListener(onStatus);
     return () => store.setStatusListener(null);
   }, [store, onStatus]);
@@ -194,7 +185,7 @@ export default function SakuraScene({ onStatus, apiRef, progressRef }: SakuraSce
   return (
     <Canvas
       dpr={[1, dpr]}
-      shadows={store.quality.shadows}
+      shadows={store.quality.shadows ? { type: THREE.PCFShadowMap } : false}
       camera={{ fov: 38, near: 0.05, far: 200, position: [0, 3, 14] }}
       gl={{ antialias: true, powerPreference: "high-performance", alpha: false }}
       onCreated={({ gl }) => {

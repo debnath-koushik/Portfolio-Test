@@ -102,7 +102,7 @@ export default function NaturalGround({ canopyRadius, groundPetals, shadows }: P
           float canopy = (1. - smoothstep(.25 * uCanopyR, 1.1 * uCanopyR, rr)) * .55 * max(uBlossomAmt * .9, uLeafAmt) * uEnv;
           diffuseColor.rgb *= 1. - canopy;
           float snowMask = uSnow * smoothstep(.45, .8, vSnow + uSnow * .25);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.82, .87, .95), snowMask);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .45, .5), snowMask);
           diffuseColor.a *= uEnv;`,
         );
     };

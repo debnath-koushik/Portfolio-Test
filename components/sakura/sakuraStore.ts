@@ -26,6 +26,7 @@ export interface QualitySettings {
   grass: number;
   dust: number;
   snow: number;
+  wind: number;
   shadows: boolean;
   maxDpr: number;
 }
@@ -42,6 +43,7 @@ export const QUALITY: Record<QualityTier, QualitySettings> = {
     grass: 4200,
     dust: 600,
     snow: 1800,
+    wind: 650,
     shadows: true,
     maxDpr: 1.75,
   },
@@ -56,6 +58,7 @@ export const QUALITY: Record<QualityTier, QualitySettings> = {
     grass: 1600,
     dust: 260,
     snow: 700,
+    wind: 280,
     shadows: false,
     maxDpr: 1.25,
   },

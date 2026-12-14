@@ -106,7 +106,7 @@ export default function Rocks({ rocks, pebbles, shadows }: Props) {
         sh.fragmentShader.replace(
           "#include <color_fragment>",
           /* glsl */ `#include <color_fragment>
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .9, .97), uSnow * smoothstep(.45, .85, vUp));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5, .53, .58), uSnow * smoothstep(.45, .85, vUp));
           diffuseColor.a *= uEnv;`,
         );
     };

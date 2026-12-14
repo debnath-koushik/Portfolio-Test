@@ -172,6 +172,39 @@ export function createLeafTexture() {
   return t;
 }
 
+/** Six-armed ice crystal for the occasional sparkling winter particle. */
+export function createSnowflakeTexture() {
+  const { c, ctx: x } = canvas(64, 64);
+  x.translate(32, 32);
+  x.strokeStyle = "rgba(255,255,255,0.95)";
+  x.lineCap = "round";
+  for (let i = 0; i < 6; i++) {
+    x.save();
+    x.rotate((i * Math.PI) / 3);
+    x.lineWidth = 2.4;
+    x.beginPath();
+    x.moveTo(0, 0);
+    x.lineTo(0, -27);
+    x.stroke();
+    x.lineWidth = 1.6;
+    for (const d of [10, 18]) {
+      x.beginPath();
+      x.moveTo(0, -d);
+      x.lineTo(-6, -d - 6);
+      x.moveTo(0, -d);
+      x.lineTo(6, -d - 6);
+      x.stroke();
+    }
+    x.restore();
+  }
+  const g = x.createRadialGradient(0, 0, 0, 0, 0, 10);
+  g.addColorStop(0, "rgba(255,255,255,0.9)");
+  g.addColorStop(1, "rgba(255,255,255,0)");
+  x.fillStyle = g;
+  x.fillRect(-10, -10, 20, 20);
+  return new THREE.CanvasTexture(c);
+}
+
 /** Soft radial dot for dust, snow and the canopy contact shadow. */
 export function createSoftDotTexture() {
   const { c, ctx: x } = canvas(64, 64);
