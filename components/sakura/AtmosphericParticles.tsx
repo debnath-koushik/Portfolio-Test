@@ -2,7 +2,11 @@
 
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
-import { createRng } from "./procedural";
+import { sakuraConfig } from "@/src/config/sakura.config";
+import { createRng, glsl } from "./procedural";
+
+const D = sakuraConfig.atmosphere.dust;
+const S = sakuraConfig.atmosphere.snow;
 import { createSoftDotTexture } from "./proceduralTextures";
 import { useSakura } from "./sakuraStore";
 
@@ -53,7 +57,7 @@ export default function AtmosphericParticles({ dust, snow }: Props) {
     const dustPos = new Float32Array(dust * 3);
     const dustSeed = new Float32Array(dust);
     for (let i = 0; i < dust; i++) {
-      dustPos.set([(R() - 0.5) * 18, R() * 9, (R() - 0.5) * 18], i * 3);
+      dustPos.set([(R() - 0.5) * D.area[0], R() * D.area[1], (R() - 0.5) * D.area[2]], i * 3);
       dustSeed[i] = R();
     }
     const dustGeo = new THREE.BufferGeometry();
@@ -71,13 +75,13 @@ export default function AtmosphericParticles({ dust, snow }: Props) {
         varying float vTw;
         void main() {
           vec3 p = position;
-          p.y = mod(p.y + uTime * (.04 + aR * .06), 9.);
+          p.y = mod(p.y + uTime * (${glsl(D.riseSpeed.min)} + aR * ${glsl(D.riseSpeed.max - D.riseSpeed.min)}), ${glsl(D.area[1])});
           p.x += sin(uTime * .2 + aR * 40.) * .4;
           p.z += cos(uTime * .17 + aR * 30.) * .4;
           vTw = .5 + .5 * sin(uTime * (1. + aR * 2.) + aR * 60.);
           vec4 mv = modelViewMatrix * vec4(p, 1.);
           gl_Position = projectionMatrix * mv;
-          gl_PointSize = (.035 + aR * .04) * uPx * .55 / -mv.z;
+          gl_PointSize = (${glsl(D.size.min)} + aR * ${glsl(D.size.max - D.size.min)}) * uPx * .55 / -mv.z;
         }
       `,
       fragmentShader: /* glsl */ `
@@ -96,8 +100,8 @@ export default function AtmosphericParticles({ dust, snow }: Props) {
     const snowSeed = new Float32Array(snow);
     for (let i = 0; i < snow; i++) {
       const a = R() * Math.PI * 2;
-      const r = Math.sqrt(R()) * 7;
-      snowPos.set([Math.cos(a) * r, R() * 10, Math.sin(a) * r], i * 3);
+      const r = Math.sqrt(R()) * S.radius;
+      snowPos.set([Math.cos(a) * r, R() * S.height, Math.sin(a) * r], i * 3);
       snowSeed[i] = R();
     }
     const snowGeo = new THREE.BufferGeometry();
@@ -115,13 +119,13 @@ export default function AtmosphericParticles({ dust, snow }: Props) {
         varying float vA;
         void main() {
           vec3 p = position;
-          p.y = mod(p.y - uTime * (.35 + aR * .35), 10.) + .05;
+          p.y = mod(p.y - uTime * (${glsl(S.fallSpeed.min)} + aR * ${glsl(S.fallSpeed.max - S.fallSpeed.min)}), ${glsl(S.height)}) + .05;
           p.x += sin(uTime * .6 + aR * 30.) * .35;
           p.z += cos(uTime * .5 + aR * 20.) * .35;
           vA = step(aR, uSnowFall) * smoothstep(.05, .6, p.y);
           vec4 mv = modelViewMatrix * vec4(p, 1.);
           gl_Position = projectionMatrix * mv;
-          gl_PointSize = (.05 + aR * .05) * uPx * .55 / -mv.z * step(.01, vA);
+          gl_PointSize = (${glsl(S.size.min)} + aR * ${glsl(S.size.max - S.size.min)}) * uPx * .55 / -mv.z * step(.01, vA);
         }
       `,
       fragmentShader: /* glsl */ `

@@ -3,7 +3,10 @@
 import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import { sakuraConfig } from "@/src/config/sakura.config";
 import { lerp } from "./procedural";
+
+const LC = sakuraConfig.lighting;
 import { useSakura } from "./sakuraStore";
 
 interface Props {
@@ -30,7 +33,7 @@ export default function SakuraLighting({ crownY, shadows }: Props) {
     if (hemi.current) {
       hemi.current.color.copy(L.hemiSky);
       hemi.current.groundColor.copy(L.hemiGround);
-      hemi.current.intensity = L.hemi * lerp(0.12, 1, env);
+      hemi.current.intensity = L.hemi * lerp(LC.hemiStartFactor, 1, env);
     }
     if (key.current) {
       key.current.color.copy(L.key);
@@ -46,21 +49,21 @@ export default function SakuraLighting({ crownY, shadows }: Props) {
     }
     if (warm.current) {
       warm.current.color.copy(L.warm);
-      warm.current.intensity = 3 * env;
+      warm.current.intensity = LC.warm.intensity * env;
     }
     if (fog.current) fog.current.color.copy(L.fog);
   });
 
   return (
     <>
-      <fog ref={fog} attach="fog" args={["#07050d", 16, 42]} />
-      <hemisphereLight ref={hemi} args={["#ffe6f0", "#1a1210", 0]} />
+      <fog ref={fog} attach="fog" args={[store.light.fog, LC.fog.near, LC.fog.far]} />
+      <hemisphereLight ref={hemi} args={[store.light.hemiSky, store.light.hemiGround, 0]} />
       <directionalLight
         ref={key}
-        position={[5, 9, 6]}
+        position={LC.keyPosition}
         intensity={0}
         castShadow={shadows}
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={[LC.shadowMapSize, LC.shadowMapSize]}
         shadow-bias={-0.0004}
         shadow-normalBias={0.02}
         shadow-camera-left={-6}
@@ -70,9 +73,21 @@ export default function SakuraLighting({ crownY, shadows }: Props) {
         shadow-camera-near={1}
         shadow-camera-far={30}
       />
-      <directionalLight ref={rim} position={[-6, 5, -8]} intensity={0} />
-      <pointLight ref={canopy} position={[0.4, crownY + 0.8, 0.6]} intensity={0} distance={7} decay={1.6} />
-      <pointLight ref={warm} position={[1.6, 0.9, 2.4]} intensity={0} distance={6} decay={1.8} />
+      <directionalLight ref={rim} position={LC.rimPosition} intensity={0} />
+      <pointLight
+        ref={canopy}
+        position={[0.4, crownY + LC.canopy.heightOffset, 0.6]}
+        intensity={0}
+        distance={LC.canopy.distance}
+        decay={LC.canopy.decay}
+      />
+      <pointLight
+        ref={warm}
+        position={LC.warm.position}
+        intensity={0}
+        distance={LC.warm.distance}
+        decay={LC.warm.decay}
+      />
     </>
   );
 }

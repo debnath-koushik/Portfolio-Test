@@ -4,6 +4,10 @@ import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { buildBranchTubes, buildSkeletonGeometry, type TreeData } from "./TreeGenerator";
 import { createBarkTextures } from "./proceduralTextures";
+import { sakuraConfig } from "@/src/config/sakura.config";
+import { glsl } from "./procedural";
+
+const BARK = sakuraConfig.tree.bark;
 import { useSakura } from "./sakuraStore";
 
 const GLOW = "vec3(.42, 1., .5)";
@@ -72,7 +76,7 @@ export default function TreeBranches({ tree, tubeMaxDepth, shadows }: Props) {
         varying float vD;
         void main() {
           if (vD < uMinDepth || vS > uWood) discard;
-          vec3 bark = vec3(.11, .072, .052) * (.55 + .45 * uEnv);
+          vec3 bark = vec3(${BARK.twigColor.map(glsl).join(", ")}) * (.55 + .45 * uEnv);
           bark = mix(bark, vec3(.4, .43, .48), uSnow * .35);
           gl_FragColor = vec4(bark, .8);
         }
@@ -82,9 +86,9 @@ export default function TreeBranches({ tree, tubeMaxDepth, shadows }: Props) {
     const barkMat = new THREE.MeshStandardMaterial({
       map: bark.map,
       bumpMap: bark.bumpMap,
-      bumpScale: 2.2,
-      color: new THREE.Color("#c4ad9c"),
-      roughness: 0.88,
+      bumpScale: BARK.bumpScale,
+      color: new THREE.Color(BARK.color),
+      roughness: BARK.roughness,
       metalness: 0,
     });
     barkMat.onBeforeCompile = (sh) => {

@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import * as THREE from "three";
+import { sakuraConfig as cfg } from "@/src/config/sakura.config";
 
 export const SEASONS = ["Spring", "Summer", "Autumn", "Winter"] as const;
 export type SeasonIndex = 0 | 1 | 2 | 3;
@@ -7,11 +8,11 @@ export type SeasonIndex = 0 | 1 | 2 | 3;
 export const GROWTH_STAGES = ["Skeleton", "Wood", "Blossoms", "Petals"] as const;
 
 /** Growth timeline, in seconds. Growth ends at GROWTH_END, the scene goes live at GROWTH_TOTAL. */
-export const GROWTH_END = 16;
-export const GROWTH_TOTAL = 18;
-export const SEASON_DURATION = 24;
-export const SEASON_TRANSITION = 6;
-export const ROTATION_PERIOD = 36;
+export const GROWTH_END = cfg.growth.end;
+export const GROWTH_TOTAL = cfg.growth.total;
+export const SEASON_DURATION = cfg.seasons.durationSeconds;
+export const SEASON_TRANSITION = cfg.seasons.transitionSeconds;
+export const ROTATION_PERIOD = cfg.rotation.periodSeconds;
 
 export type QualityTier = "high" | "low";
 
@@ -31,38 +32,25 @@ export interface QualitySettings {
   maxDpr: number;
 }
 
-export const QUALITY: Record<QualityTier, QualitySettings> = {
-  high: {
-    tier: "high",
-    maxDepth: 9,
-    tubeMaxDepth: 6,
-    blossomDensity: 1,
-    leafDensity: 0.8,
-    petals: 1400,
-    groundPetals: 2600,
-    grass: 4200,
-    dust: 600,
-    snow: 1800,
-    wind: 650,
-    shadows: true,
-    maxDpr: 1.75,
-  },
-  low: {
-    tier: "low",
-    maxDepth: 8,
-    tubeMaxDepth: 5,
-    blossomDensity: 0.85,
-    leafDensity: 0.55,
-    petals: 520,
-    groundPetals: 1200,
-    grass: 1600,
-    dust: 260,
-    snow: 700,
-    wind: 280,
-    shadows: false,
-    maxDpr: 1.25,
-  },
-};
+function qualityFor(tier: QualityTier): QualitySettings {
+  return {
+    tier,
+    maxDepth: cfg.tree.maxDepth[tier],
+    tubeMaxDepth: cfg.tree.tubeMaxDepth[tier],
+    blossomDensity: cfg.blossoms.density[tier],
+    leafDensity: cfg.leaves.density[tier],
+    petals: cfg.fallingParticles.count[tier],
+    groundPetals: cfg.fallingParticles.settled.count[tier],
+    grass: cfg.grass.count[tier],
+    dust: cfg.atmosphere.dust.count[tier],
+    snow: cfg.atmosphere.snow.count[tier],
+    wind: cfg.backgroundParticles.count[tier],
+    shadows: cfg.quality.shadows[tier],
+    maxDpr: cfg.quality.maxDpr[tier],
+  };
+}
+
+export const QUALITY: Record<QualityTier, QualitySettings> = { high: qualityFor("high"), low: qualityFor("low") };
 
 export interface SakuraStatus {
   ready: boolean;
@@ -83,6 +71,8 @@ export interface SakuraApi {
 const color = (hex: string) => new THREE.Color(hex);
 
 export function createSakuraStore(quality: QualitySettings, reducedMotion: boolean) {
+  // Starting look; SeasonController takes over from the first frame.
+  const spring = cfg.seasons.looks.spring;
   const uniforms = {
     uTime: { value: 0 },
     uPx: { value: 800 },
@@ -94,25 +84,25 @@ export function createSakuraStore(quality: QualitySettings, reducedMotion: boole
     uEnv: { value: 0 },
     uDust: { value: 0 },
     // seasons
-    uBlossomAmt: { value: 1 },
-    uBlossomTint: { value: color("#ffffff") },
-    uLeafAmt: { value: 0.35 },
-    uLeafA: { value: color("#7fb24a") },
-    uLeafB: { value: color("#a9cc5c") },
-    uLeafC: { value: color("#5e9a3c") },
-    uFallAmt: { value: 1 },
-    uFallShape: { value: 0 },
-    uFallA: { value: color("#ff8fb5") },
-    uFallB: { value: color("#ffc4d8") },
-    uFallC: { value: color("#ff6f9f") },
-    uGroundCover: { value: 0.9 },
-    uSnow: { value: 0 },
-    uSnowFall: { value: 0 },
-    uGrassTint: { value: color("#ffffff") },
+    uBlossomAmt: { value: spring.canopy.blossomAmount },
+    uBlossomTint: { value: color(spring.canopy.blossomTint) },
+    uLeafAmt: { value: spring.canopy.leafAmount },
+    uLeafA: { value: color(spring.canopy.leafColors[0]) },
+    uLeafB: { value: color(spring.canopy.leafColors[1]) },
+    uLeafC: { value: color(spring.canopy.leafColors[2]) },
+    uFallAmt: { value: spring.falling.amount },
+    uFallShape: { value: spring.falling.shape === "leaf" ? 1 : 0 },
+    uFallA: { value: color(spring.falling.colors[0]) },
+    uFallB: { value: color(spring.falling.colors[1]) },
+    uFallC: { value: color(spring.falling.colors[2]) },
+    uGroundCover: { value: spring.ground.petalCover },
+    uSnow: { value: spring.ground.snow },
+    uSnowFall: { value: spring.weather.snowfall },
+    uGrassTint: { value: color(spring.ground.grassTint) },
     uGrassGrow: { value: 0 },
-    uWind: { value: 1 },
-    uSkyTop: { value: color("#05040b") },
-    uSkyGlow: { value: color("#2a1035") },
+    uWind: { value: spring.weather.wind * cfg.wind.intensity },
+    uSkyTop: { value: color(spring.sky.top) },
+    uSkyGlow: { value: color(spring.sky.glow) },
   };
 
   return {
@@ -131,18 +121,18 @@ export function createSakuraStore(quality: QualitySettings, reducedMotion: boole
     camera: { manual: false, reset: true },
     season: { to: 0 as SeasonIndex, blend: 1, timer: 0, request: null as SeasonIndex | null },
     light: {
-      hemiSky: color("#ffe6f0"),
-      hemiGround: color("#1a1210"),
-      hemi: 1,
-      key: color("#fff0e6"),
-      keyIntensity: 2.2,
-      rim: color("#ff9cc6"),
-      rimIntensity: 1.6,
-      canopy: color("#ff7fb0"),
-      canopyIntensity: 6,
-      warm: color("#ffb27a"),
-      bloom: 0.55,
-      fog: color("#06050c"),
+      hemiSky: color(spring.lighting.hemiSky),
+      hemiGround: color(spring.lighting.hemiGround),
+      hemi: spring.lighting.hemi,
+      key: color(spring.lighting.key),
+      keyIntensity: spring.lighting.keyIntensity,
+      rim: color(spring.lighting.rim),
+      rimIntensity: spring.lighting.rimIntensity,
+      canopy: color(spring.lighting.canopy),
+      canopyIntensity: spring.lighting.canopyIntensity,
+      warm: color(spring.lighting.warm),
+      bloom: cfg.lighting.bloom.skeletonStrength,
+      fog: color(spring.sky.fog),
       envFactor: 0,
     },
     status: {

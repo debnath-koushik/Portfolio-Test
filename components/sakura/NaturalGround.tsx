@@ -2,9 +2,12 @@
 
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
-import { createRng, fbm2D, groundHeightAt, groundRadiusAt, smoothstep } from "./procedural";
+import { sakuraConfig } from "@/src/config/sakura.config";
+import { createRng, fbm2D, glsl, groundHeightAt, groundRadiusAt, smoothstep } from "./procedural";
 import { createPetalTexture } from "./proceduralTextures";
 import { useSakura } from "./sakuraStore";
+
+const GROUND = sakuraConfig.ground;
 
 const RINGS = 30;
 const SEGMENTS = 144;
@@ -14,10 +17,10 @@ function buildGroundGeometry() {
   const pos = new Float32Array(vCount * 3);
   const col = new Float32Array(vCount * 4);
   const snow = new Float32Array(vCount);
-  const soil = new THREE.Color("#2b1e16");
-  const dark = new THREE.Color("#150e0a");
-  const light = new THREE.Color("#463224");
-  const moss = new THREE.Color("#28351c");
+  const soil = new THREE.Color(GROUND.colors.soil);
+  const dark = new THREE.Color(GROUND.colors.dark);
+  const light = new THREE.Color(GROUND.colors.light);
+  const moss = new THREE.Color(GROUND.colors.moss);
   const tmp = new THREE.Color();
 
   const write = (i: number, x: number, z: number, f: number) => {
@@ -27,7 +30,7 @@ function buildGroundGeometry() {
     const m = fbm2D(x * 0.8 - 9, z * 0.8 + 1, 3);
     tmp.copy(soil).lerp(n < 0.5 ? dark : light, Math.abs(n - 0.5) * 1.6);
     tmp.lerp(moss, smoothstep(0.5, 0.68, m) * 0.75);
-    col.set([tmp.r, tmp.g, tmp.b, 1 - smoothstep(0.55, 1, f)], i * 4);
+    col.set([tmp.r, tmp.g, tmp.b, 1 - smoothstep(GROUND.fadeStart, 1, f)], i * 4);
     snow[i] = 0.55 + fbm2D(x * 2.1 + 20, z * 2.1, 3) * 0.6;
   };
 
@@ -36,7 +39,7 @@ function buildGroundGeometry() {
     const f = r / RINGS;
     for (let s = 0; s < SEGMENTS; s++) {
       const a = (s / SEGMENTS) * Math.PI * 2;
-      const outer = groundRadiusAt(a) * 1.35;
+      const outer = groundRadiusAt(a) * GROUND.outerScale;
       const rr = outer * Math.pow(f, 1.15);
       write(1 + (r - 1) * SEGMENTS + s, Math.cos(a) * rr, Math.sin(a) * rr, f);
     }
@@ -154,7 +157,7 @@ export default function NaturalGround({ canopyRadius, groundPetals, shadows }: P
           vC = (h < .5 ? mix(uFallA, uFallB, h * 2.) : mix(uFallB, uFallC, (h - .5) * 2.)) * .55;
           vec4 mv = modelViewMatrix * vec4(position, 1.);
           gl_Position = projectionMatrix * mv;
-          gl_PointSize = .09 * uPx * .55 / -mv.z * vA;
+          gl_PointSize = ${glsl(sakuraConfig.fallingParticles.settled.size)} * uPx * .55 / -mv.z * vA;
         }
       `,
       fragmentShader: /* glsl */ `

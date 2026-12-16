@@ -3,10 +3,12 @@
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { createRng, groundHeightAt, smoothstep, type Rng } from "./procedural";
+import { sakuraConfig } from "@/src/config/sakura.config";
+import { createRng, groundHeightAt, inRange, smoothstep, type Rng } from "./procedural";
 import { useSakura } from "./sakuraStore";
 
-const ROCK_TONES = ["#5b5a61", "#4b4039", "#585062", "#403d46", "#62584f"].map((h) => new THREE.Color(h));
+const RC = sakuraConfig.rocks;
+const ROCK_TONES = RC.tones.map((h) => new THREE.Color(h));
 
 export interface RockPlacement {
   x: number;
@@ -19,10 +21,10 @@ export function layoutRocks(seed = 88): RockPlacement[] {
   const R = createRng(seed);
   const rocks: RockPlacement[] = [];
   let guard = 0;
-  while (rocks.length < 11 && guard++ < 400) {
+  while (rocks.length < RC.count && guard++ < 400) {
     const a = R() * Math.PI * 2;
-    const r = 0.75 + Math.pow(R(), 0.8) * 2.0;
-    const size = rocks.length < 3 ? 0.3 + R() * 0.14 : 0.1 + R() * 0.18;
+    const r = inRange(RC.distance, Math.pow(R(), 0.8));
+    const size = inRange(rocks.length < RC.largeCount ? RC.largeSize : RC.smallSize, R());
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
     if (rocks.some((o) => Math.hypot(o.x - x, o.z - z) < (o.size + size) * 1.5)) continue;
@@ -148,7 +150,7 @@ export default function Rocks({ rocks, pebbles, shadows }: Props) {
       const r = cluster ? near.size * 1.2 + R() * 0.45 : 0.4 + Math.sqrt(R()) * 2.6;
       const x = (cluster ? near.x : 0) + Math.cos(a) * r;
       const z = (cluster ? near.z : 0) + Math.sin(a) * r;
-      const s = 0.018 + Math.pow(R(), 2) * 0.06;
+      const s = inRange(RC.pebbleSize, Math.pow(R(), 2));
       p.set(x, groundHeightAt(x, z) + s * 0.2, z);
       q.setFromEuler(e.set(R() * 3, R() * 3, R() * 3));
       sc.set(s * (1 + R() * 0.5), s * (0.5 + R() * 0.4), s);

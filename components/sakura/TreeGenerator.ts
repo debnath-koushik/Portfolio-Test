@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { sakuraConfig } from "@/src/config/sakura.config";
 import { createRng, lerp, smoothstep, type Rng } from "./procedural";
 
 export interface Branch {
@@ -36,14 +37,22 @@ export interface TreeData {
   radius: number;
 }
 
+const T = sakuraConfig.tree;
+
 export const DEFAULT_TREE: TreeOptions = {
-  seed: 1717,
-  maxDepth: 9,
-  trunkLength: 1.5,
-  trunkRadius: 0.22,
-  spread: 0.07,
-  twigChance: 0.7,
+  seed: T.seed,
+  maxDepth: T.maxDepth.high,
+  trunkLength: T.trunk.height,
+  trunkRadius: T.trunk.thickness,
+  spread: T.branches.spread,
+  twigChance: T.branches.twigChance,
 };
+
+/** Rendered thickness multiplier for a branch level (trunk, primary, secondary, tertiary, finer). */
+function levelThickness(depth: number) {
+  const t = T.branches.thickness;
+  return depth === 0 ? t.trunk : depth === 1 ? t.primary : depth === 2 ? t.secondary : depth === 3 ? t.tertiary : t.fine;
+}
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
@@ -83,7 +92,8 @@ export function generateTree(options: TreeOptions): TreeData {
     }
     const s1 = s0 + len;
     maxDist = Math.max(maxDist, s1);
-    branches.push({ points: pts, dist, r0: rad, r1: rad * 0.68, depth });
+    const k = levelThickness(depth);
+    branches.push({ points: pts, dist, r0: rad * k, r1: rad * T.branches.taper * k, depth });
 
     if (depth >= options.maxDepth || rad < 0.006) {
       tips.push({ position: cur, dist: s1, dir: dir.clone(), depth });
@@ -111,7 +121,8 @@ export function generateTree(options: TreeOptions): TreeData {
   };
 
   // Starts below the soil so the trunk emerges from the ground with no visible roots.
-  grow(V(0, -0.2, 0), V(0.1, 1, 0.04).normalize(), options.trunkLength, options.trunkRadius, 0, 0);
+  const [dx, dy, dz] = T.trunk.direction;
+  grow(V(0, T.trunk.startDepth, 0), V(dx, dy, dz).normalize(), options.trunkLength, options.trunkRadius, 0, 0);
 
   let height = 0;
   let radius = 0;
@@ -185,7 +196,7 @@ export function buildBranchTubes(tree: TreeData, minDepth: number, maxDepth: num
       curve.getPointAt(u, P);
       let r = lerp(b.r0, b.r1, u);
       // Slight flare where the trunk meets the soil; no exposed roots.
-      if (b.depth === 0) r *= 1 + 0.45 * (1 - smoothstep(0, 0.2, u));
+      if (b.depth === 0) r *= 1 + T.trunk.baseFlare * (1 - smoothstep(0, 0.2, u));
       const N = frames.normals[i];
       const B = frames.binormals[i];
       const s = lerp(d0, d1, u);
@@ -338,14 +349,20 @@ export function generateLeaves(tree: TreeData, density: number, seed = 777): Spr
   return { count, position, dist, rand, color };
 }
 
-/** Spawn points for falling petals, sampled from the blossom cloud. */
-export function samplePetalOrigins(blossoms: SpriteCloud, count: number, R: Rng) {
+/** Spawn points for falling petals, sampled from the blossom cloud and moved by the tree transform. */
+export function samplePetalOrigins(
+  blossoms: SpriteCloud,
+  count: number,
+  R: Rng,
+  scale = 1,
+  offset: readonly [number, number, number] = [0, 0, 0],
+) {
   const out = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
     const k = (R() * blossoms.count) | 0;
-    out[i * 3] = blossoms.position[k * 3];
-    out[i * 3 + 1] = blossoms.position[k * 3 + 1];
-    out[i * 3 + 2] = blossoms.position[k * 3 + 2];
+    out[i * 3] = blossoms.position[k * 3] * scale + offset[0];
+    out[i * 3 + 1] = blossoms.position[k * 3 + 1] * scale + offset[1];
+    out[i * 3 + 2] = blossoms.position[k * 3 + 2] * scale + offset[2];
   }
   return out;
 }

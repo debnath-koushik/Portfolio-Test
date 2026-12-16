@@ -3,10 +3,14 @@
 import { useEffect, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import gsap from "gsap";
+import { sakuraConfig } from "@/src/config/sakura.config";
 import { GROWTH_END, GROWTH_TOTAL, useSakura, type SakuraStore } from "./sakuraStore";
 
+const G = sakuraConfig.growth;
+const BLOOM = sakuraConfig.lighting.bloom;
+
 /** Stage start times on the growth timeline, in seconds. */
-const STAGE_AT = { skeleton: 0, wood: 5, blossoms: 9.2, petals: 13.2 };
+const STAGE_AT = { skeleton: 0, wood: G.wood.start, blossoms: G.blossoms.start, petals: G.petals.start };
 
 interface GrowthState {
   grow: number;
@@ -28,21 +32,23 @@ export default function TreeGrowthAnimation() {
   const store = useSakura();
 
   const { timeline, state } = useMemo(() => {
-    const state: GrowthState = { grow: 0, wood: 0, env: 0, grass: 0, bloom: 0, petals: 0, dust: 0, bloomFx: 0.95 };
+    const state: GrowthState = {
+      grow: 0, wood: 0, env: 0, grass: 0, bloom: 0, petals: 0, dust: 0, bloomFx: BLOOM.skeletonStrength,
+    };
     const tl = gsap.timeline({ paused: true });
     tl.addLabel("skeleton", STAGE_AT.skeleton)
-      .to(state, { grow: 1.1, duration: 5.8, ease: "sine.inOut" }, 0.3)
+      .to(state, { grow: 1.1, duration: G.skeleton.duration, ease: "sine.inOut" }, G.skeleton.start)
       .addLabel("wood", STAGE_AT.wood)
-      .to(state, { wood: 1.1, duration: 4.6, ease: "power1.inOut" }, STAGE_AT.wood)
-      .to(state, { env: 1, duration: 3.6, ease: "sine.inOut" }, 4.4)
-      .to(state, { grass: 1, duration: 3.5, ease: "power2.out" }, 6.6)
-      .to(state, { bloomFx: 0.5, duration: 4, ease: "sine.inOut" }, STAGE_AT.wood)
+      .to(state, { wood: 1.1, duration: G.wood.duration, ease: "power1.inOut" }, G.wood.start)
+      .to(state, { env: 1, duration: G.environment.duration, ease: "sine.inOut" }, G.environment.start)
+      .to(state, { grass: 1, duration: G.grass.duration, ease: "power2.out" }, G.grass.start)
+      .to(state, { bloomFx: BLOOM.woodStrength, duration: 4, ease: "sine.inOut" }, G.wood.start)
       .addLabel("blossoms", STAGE_AT.blossoms)
-      .to(state, { bloom: 1.15, duration: 4.8, ease: "sine.inOut" }, STAGE_AT.blossoms)
-      .to(state, { bloomFx: 0.62, duration: 3, ease: "sine.inOut" }, STAGE_AT.blossoms + 1)
-      .to(state, { dust: 1, duration: 2.5, ease: "sine.inOut" }, 11.5)
+      .to(state, { bloom: 1.15, duration: G.blossoms.duration, ease: "sine.inOut" }, G.blossoms.start)
+      .to(state, { bloomFx: BLOOM.blossomStrength, duration: 3, ease: "sine.inOut" }, G.blossoms.start + 1)
+      .to(state, { dust: 1, duration: G.dust.duration, ease: "sine.inOut" }, G.dust.start)
       .addLabel("petals", STAGE_AT.petals)
-      .to(state, { petals: 1, duration: 1.8, ease: "sine.inOut" }, STAGE_AT.petals)
+      .to(state, { petals: 1, duration: G.petals.duration, ease: "sine.inOut" }, G.petals.start)
       .set({}, {}, GROWTH_TOTAL);
     return { timeline: tl, state };
   }, []);

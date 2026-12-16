@@ -3,7 +3,13 @@
 import { useEffect, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { createRng } from "./procedural";
+import {
+  sakuraConfig,
+  SEASON_ORDER,
+  type ParticleShape,
+  type SeasonLook,
+} from "@/src/config/sakura.config";
+import { createRng, glsl } from "./procedural";
 import {
   createLeafTexture,
   createPetalTexture,
@@ -12,23 +18,12 @@ import {
 } from "./proceduralTextures";
 import { useSakura, type SakuraStore, type SeasonIndex } from "./sakuraStore";
 
-interface WindLook {
-  shape: number; // 0 petal, 1 leaf, 2 snow
-  speed: number;
-  size: number;
-  tumble: number;
-  colors: [string, string, string, string];
-}
+type WindLook = SeasonLook["background"];
 
-const LOOKS: WindLook[] = [
-  { shape: 0, speed: 0.9, size: 0.085, tumble: 1, colors: ["#ff9cc0", "#fff0f5", "#ffb8d0", "#f77fa8"] },
-  { shape: 1, speed: 0.85, size: 0.11, tumble: 1, colors: ["#6fb84f", "#2f6a24", "#8cc152", "#3f7f2c"] },
-  { shape: 1, speed: 1.15, size: 0.12, tumble: 1.25, colors: ["#e8741e", "#f2c12e", "#c0321e", "#7a4a28"] },
-  { shape: 2, speed: 0.55, size: 0.05, tumble: 0, colors: ["#f4f8ff", "#ffffff", "#bfe0ff", "#d8ecff"] },
-];
-
-const FADE_OUT = 1.4;
-const FADE_IN = 2.2;
+const BG = sakuraConfig.backgroundParticles;
+const LOOKS: WindLook[] = SEASON_ORDER.map((name) => sakuraConfig.seasons.looks[name].background);
+const SHAPE_ID: Record<ParticleShape, number> = { petal: 0, leaf: 1, snow: 2 };
+const WIND_ANGLE = THREE.MathUtils.degToRad(sakuraConfig.wind.angleDeg);
 
 interface WindState {
   shown: SeasonIndex;
@@ -38,7 +33,7 @@ interface WindState {
 type WindUniforms = Record<string, THREE.IUniform>;
 
 function applyLook(u: WindUniforms, look: WindLook) {
-  u.uShape.value = look.shape;
+  u.uShape.value = SHAPE_ID[look.shape];
   u.uSpeed.value = look.speed;
   u.uSize.value = look.size;
   u.uTumble.value = look.tumble;
@@ -53,13 +48,13 @@ function stepWind(state: WindState, u: WindUniforms, store: SakuraStore, camera:
   const dt = store.clock.paused ? 0 : Math.min(delta, 0.05);
   const target = store.season.to;
   if (target !== state.shown) {
-    state.amount = Math.max(0, state.amount - dt / FADE_OUT);
+    state.amount = Math.max(0, state.amount - dt / BG.fadeOutSeconds);
     if (state.amount === 0) {
       state.shown = target;
       applyLook(u, LOOKS[target]);
     }
   } else {
-    state.amount = Math.min(1, state.amount + dt / FADE_IN);
+    state.amount = Math.min(1, state.amount + dt / BG.fadeInSeconds);
   }
   u.uAmt.value = state.amount;
   u.uTanH.value = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
@@ -147,10 +142,10 @@ export default function SeasonalWind({ count }: Props) {
         varying float vA;
         varying float vCrystal;
 
-        const float NEAR = 3.5;
-        const float FAR = 30.;
-        const vec2 DIR = vec2(.70710678, -.70710678);
-        const vec2 PERP = vec2(.70710678, .70710678);
+        const float NEAR = ${glsl(BG.depth.near)};
+        const float FAR = ${glsl(BG.depth.far)};
+        const vec2 DIR = vec2(${glsl(Math.cos(WIND_ANGLE))}, ${glsl(-Math.sin(WIND_ANGLE))});
+        const vec2 PERP = vec2(${glsl(Math.sin(WIND_ANGLE))}, ${glsl(Math.cos(WIND_ANGLE))});
 
         mat3 rotXYZ(vec3 r) {
           float cx = cos(r.x), sx = sin(r.x), cy = cos(r.y), sy = sin(r.y), cz = cos(r.z), sz = sin(r.z);
@@ -168,7 +163,7 @@ export default function SeasonalWind({ count }: Props) {
 
           // Wrap box slightly larger than the frustum slice so particles enter and leave off-screen.
           vec2 box = vec2(uAspect, 1.) * 2.5;
-          float worldSpeed = (.5 + aSeed2.y * .6) * uSpeed * (.85 + .25 * uWind);
+          float worldSpeed = (${glsl(BG.speed.min)} + aSeed2.y * ${glsl(BG.speed.max - BG.speed.min)}) * uSpeed * (.85 + .25 * uWind);
           float travel = uTime * worldSpeed / halfH;
           float gust = sin(uTime * .23 + aSeed.x * 4.) * .35 + sin(uTime * .61 + ph) * .08;
           float sway = sin(uTime * (.6 + aSeed2.w * .5) + ph) * (.05 + .06 * uTumble);
@@ -182,7 +177,7 @@ export default function SeasonalWind({ count }: Props) {
           rot.z += uTime * .3 * (1. - uTumble) * (aSeed2.w - .5);
           mat3 Rm = rotXYZ(rot);
 
-          float size = uSize * (.6 + aSeed2.x * .8);
+          float size = uSize * (${glsl(BG.sizeVariance.min)} + aSeed2.x * ${glsl(BG.sizeVariance.max - BG.sizeVariance.min)});
           vec2 shapeScale = uShape < .5 ? vec2(1., 1.4) : uShape < 1.5 ? vec2(.8, 1.1) : vec2(1.);
           vCrystal = step(1.5, uShape) * step(.82, aSeed2.w);
           size *= mix(1., 2.2, vCrystal);
@@ -193,7 +188,7 @@ export default function SeasonalWind({ count }: Props) {
           vec3 nrm = Rm * vec3(0., 0., 1.);
           float shade = mix(1., .62 + .38 * abs(nrm.z), uTumble > 0. ? 1. : 0.);
           float depthDim = mix(1., .42, smoothstep(9., FAR, z));
-          vC = col * shade * depthDim * .82;
+          vC = col * shade * depthDim * ${glsl(BG.brightness)};
 
           float fade = smoothstep(aSeed.w * .8, aSeed.w * .8 + .2, uAmt);
           vA = fade * uPetals * mix(.9, .55, smoothstep(12., FAR, z));

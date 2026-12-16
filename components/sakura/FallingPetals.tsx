@@ -3,7 +3,8 @@
 import { useEffect, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { createRng } from "./procedural";
+import { sakuraConfig } from "@/src/config/sakura.config";
+import { createRng, glsl } from "./procedural";
 import { samplePetalOrigins, type SpriteCloud } from "./TreeGenerator";
 import { createLeafTexture, createPetalTexture } from "./proceduralTextures";
 import { useSakura, type SakuraStore } from "./sakuraStore";
@@ -42,9 +43,11 @@ export default function FallingPetals({ blossoms, count }: Props) {
 
   const res = useMemo(() => {
     const hist: RotationHistory = { values: new Array<number>(HIST_SIZE).fill(0), lastSlot: -1 };
+    const F = sakuraConfig.fallingParticles;
+    const { ground, wind, tree } = sakuraConfig;
     const R = createRng(2024);
-    const geo = new THREE.PlaneGeometry(0.09, 0.13);
-    const origins = samplePetalOrigins(blossoms, count, R);
+    const geo = new THREE.PlaneGeometry(F.width, F.height);
+    const origins = samplePetalOrigins(blossoms, count, R, tree.scale, tree.position);
     const seeds = new Float32Array(count * 4);
     for (let i = 0; i < seeds.length; i++) seeds[i] = R();
     geo.setAttribute("aOrigin", new THREE.InstancedBufferAttribute(origins, 3));
@@ -103,22 +106,22 @@ export default function FallingPetals({ blossoms, count }: Props) {
 
         void main() {
           vUv = uv;
-          float speed = .4 + aSeed.z * .35;
+          float speed = ${glsl(F.fallSpeed.min)} + aSeed.z * ${glsl(F.fallSpeed.max - F.fallSpeed.min)};
           float landT = max((aOrigin.y - .1) / speed, .01);
-          float period = landT + 3.5 + aSeed.x * 4.;
+          float period = landT + ${glsl(F.settleSeconds)} + aSeed.x * ${glsl(F.respawnJitter)};
           float life = mod(uTime + aSeed.y * period, period);
           float tt = min(life, landT);
           float settled = step(landT, life);
-          float sw = .2 + aSeed.x * .35;
+          float sw = ${glsl(F.sway.min)} + aSeed.x * ${glsl(F.sway.max - F.sway.min)};
           float ph = aSeed.y * 6.283;
 
           float th = rotationAt(uTime - life);
           float cs = cos(th), sn = sin(th);
           vec3 p = vec3(cs * aOrigin.x + sn * aOrigin.z, aOrigin.y, -sn * aOrigin.x + cs * aOrigin.z);
           p.y -= tt * speed;
-          p.x += sin(tt * 1.3 + ph) * sw * .5 + tt * .14 * uWind;
-          p.z += cos(tt * 1.1 + ph) * sw * .35 + tt * .05 * uWind;
-          float groundY = .16 * exp(-dot(p.xz, p.xz) * .9) + .03;
+          p.x += sin(tt * 1.3 + ph) * sw * .5 + tt * ${glsl(wind.petalDrift[0])} * uWind;
+          p.z += cos(tt * 1.1 + ph) * sw * .35 + tt * ${glsl(wind.petalDrift[1])} * uWind;
+          float groundY = ${glsl(ground.moundHeight)} * exp(-dot(p.xz, p.xz) * .9) + .03;
           p.y = mix(max(p.y, groundY), groundY, settled);
 
           vec3 rot = vec3(aSeed.x * 6. + tt * 2.1 * (.6 + aSeed.z), aSeed.y * 6. + tt * 1.4, ph + tt * 1.7);
@@ -126,8 +129,8 @@ export default function FallingPetals({ blossoms, count }: Props) {
           mat3 Rm = rotXYZ(rot);
 
           float appear = smoothstep(0., .6, life);
-          float lie = 1. - smoothstep(0., 3., life - landT);
-          float onGround = 1. - smoothstep(2.8, 3.4, length(p.xz));
+          float lie = 1. - smoothstep(0., ${glsl(F.settleSeconds * 0.85)}, life - landT);
+          float onGround = 1. - smoothstep(${glsl(F.groundFadeRadius.min)}, ${glsl(F.groundFadeRadius.max)}, length(p.xz));
           float vis = mix(1., lie * onGround, settled) * appear;
           vA = vis * step(aSeed.w, uFallAmt) * uPetals;
 
@@ -136,7 +139,7 @@ export default function FallingPetals({ blossoms, count }: Props) {
           vec3 n = Rm * vec3(0., 0., 1.);
           vC = col * (.6 + .4 * abs(dot(n, normalize(vec3(.5, .8, .4)))));
 
-          vec3 local = Rm * (position * mix(1., 1.35, uFallShape)) * step(.001, vA);
+          vec3 local = Rm * (position * mix(1., ${glsl(F.leafScale)}, uFallShape)) * step(.001, vA);
           gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(p + local, 1.);
         }
       `,

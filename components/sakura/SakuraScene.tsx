@@ -9,6 +9,7 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import type { OrbitControls as OrbitControlsImpl } from "three/examples/jsm/controls/OrbitControls.js";
+import { sakuraConfig } from "@/src/config/sakura.config";
 import SakuraTree, { useSakuraModel, type SakuraModel } from "./SakuraTree";
 import TreeGrowthAnimation from "./TreeGrowthAnimation";
 import SeasonController from "./SeasonController";
@@ -31,10 +32,12 @@ import {
 
 function detectQuality(): QualitySettings {
   const coarse = window.matchMedia("(pointer: coarse)").matches;
-  const small = Math.min(window.innerWidth, window.innerHeight) < 480;
+  const small = Math.min(window.innerWidth, window.innerHeight) < sakuraConfig.quality.lowTierMinViewport;
   const cores = navigator.hardwareConcurrency ?? 4;
-  return QUALITY[coarse || small || cores <= 4 ? "low" : "high"];
+  return QUALITY[coarse || small || cores <= sakuraConfig.quality.lowTierMaxCores ? "low" : "high"];
 }
+
+const CAM = sakuraConfig.camera;
 
 /** Frames the tree at ~60% of the viewport height; a gentle push-in plays during growth. */
 function CameraRig({ model }: { model: SakuraModel }) {
@@ -46,15 +49,16 @@ function CameraRig({ model }: { model: SakuraModel }) {
     if (!store.cameraAutomatic()) return;
     const cam = state.camera as THREE.PerspectiveCamera;
     const tanH = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2);
-    const height = model.tree.height + 0.25;
-    const width = model.tree.radius * 2.1;
-    const dist = Math.max(height / (0.6 * 2 * tanH), width / (0.9 * 2 * tanH * cam.aspect));
+    const height = model.height + 0.25;
+    const width = model.radius * 2.1;
+    const fit = Math.max(height / (CAM.heightFill * 2 * tanH), width / (CAM.widthFill * 2 * tanH * cam.aspect));
+    const dist = fit / CAM.zoom;
     const t = store.clock.growthT;
-    const k = smoothstep(0, 13, t);
-    const d = dist * lerp(1.16, 1, k);
-    const az = lerp(-0.32, 0, k);
-    const el = lerp(0.05, 0.11, k);
-    target.set(0, height * lerp(0.36, 0.47, smoothstep(0, 9, t)), 0);
+    const k = smoothstep(0, CAM.intro.seconds, t);
+    const d = dist * lerp(CAM.intro.distanceFactor, 1, k);
+    const az = lerp(CAM.intro.azimuth, 0, k);
+    const el = lerp(CAM.intro.elevation, CAM.elevation, k);
+    target.set(0, height * lerp(CAM.intro.targetHeight, CAM.targetHeight, smoothstep(0, 9, t)), 0);
     cam.position.set(
       target.x + Math.sin(az) * Math.cos(el) * d,
       target.y + Math.sin(el) * d,
@@ -78,7 +82,8 @@ function Effects() {
   const fx = useMemo(() => {
     const composer = new EffectComposer(gl);
     const render = new RenderPass(scene, camera);
-    const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.6, 0.45, 0.62);
+    const { radius, threshold, skeletonStrength } = sakuraConfig.lighting.bloom;
+    const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), skeletonStrength, radius, threshold);
     composer.addPass(render);
     composer.addPass(bloom);
     composer.addPass(new OutputPass());
@@ -119,7 +124,7 @@ function Experience({ progressRef }: { progressRef: RefObject<number> }) {
   const store = useSakura();
   const { quality } = store;
   const model = useSakuraModel(quality);
-  const motionScale = store.reducedMotion ? 0.4 : 1;
+  const motionScale = store.reducedMotion ? sakuraConfig.quality.reducedMotionScale : 1;
   const petals = Math.round(quality.petals * motionScale);
   const wind = Math.round(quality.wind * motionScale);
 
@@ -142,8 +147,8 @@ function Experience({ progressRef }: { progressRef: RefObject<number> }) {
         enablePan={false}
         enableDamping
         dampingFactor={0.08}
-        minDistance={4}
-        maxDistance={28}
+        minDistance={CAM.minDistance}
+        maxDistance={CAM.maxDistance}
         minPolarAngle={0.35}
         maxPolarAngle={Math.PI * 0.53}
         onStart={() => store.takeManualCamera()}
@@ -186,11 +191,11 @@ export default function SakuraScene({ onStatus, apiRef, progressRef }: SakuraSce
     <Canvas
       dpr={[1, dpr]}
       shadows={store.quality.shadows ? { type: THREE.PCFShadowMap } : false}
-      camera={{ fov: 38, near: 0.05, far: 200, position: [0, 3, 14] }}
+      camera={{ fov: CAM.fov, near: 0.05, far: 200, position: [0, 3, 14] }}
       gl={{ antialias: true, powerPreference: "high-performance", alpha: false }}
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping;
-        gl.toneMappingExposure = 1;
+        gl.toneMappingExposure = sakuraConfig.lighting.exposure;
         gl.setClearColor("#05040b");
       }}
       style={{ position: "absolute", inset: 0, touchAction: "none" }}

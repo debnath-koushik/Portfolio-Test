@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
+import { sakuraConfig } from "@/src/config/sakura.config";
+import { glsl } from "./procedural";
 import type { SpriteCloud } from "./TreeGenerator";
 import { createLeafTexture } from "./proceduralTextures";
 import { SPRITE_SHADE } from "./BlossomParticles";
@@ -10,16 +12,18 @@ import { useSakura } from "./sakuraStore";
 interface Props {
   cloud: SpriteCloud;
   crownY: number;
+  sizeScale: number;
 }
 
 /**
  * Leaf sprites between the blossom clusters. Density and colour follow the season
  * (sparse fresh green → dense summer green → autumn mix → nearly bare).
  */
-export default function SeasonalFoliage({ cloud, crownY }: Props) {
+export default function SeasonalFoliage({ cloud, crownY, sizeScale }: Props) {
   const { uniforms: U } = useSakura();
 
   const res = useMemo(() => {
+    const L = sakuraConfig.leaves;
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(cloud.position, 3));
     g.setAttribute("aS", new THREE.BufferAttribute(cloud.dist, 1));
@@ -67,12 +71,15 @@ export default function SeasonalFoliage({ cloud, crownY }: Props) {
           vA = open * season;
           float h = aC.x;
           vec3 col = h < .5 ? mix(uLeafA, uLeafB, h * 2.) : mix(uLeafB, uLeafC, (h - .5) * 2.);
-          vec3 p = position + vec3(sin(uTime * 1.6 + aR * 25.), sin(uTime * 2.1 + aR * 13.) * .5, cos(uTime * 1.2 + aR * 17.)) * .02 * uWind;
+          vec3 p = position + vec3(sin(uTime * 1.6 + aR * 25.), sin(uTime * 2.1 + aR * 13.) * .5, cos(uTime * 1.2 + aR * 17.)) * ${glsl(L.sway)} * uWind;
           vec4 world = modelMatrix * vec4(p, 1.);
           vC = col * aC.y * spriteShade(world.xyz, uCrownY);
           vec4 mv = viewMatrix * world;
           gl_Position = projectionMatrix * mv;
-          gl_PointSize = min((.085 + aR * .05) * vA * uPx * .55 / -mv.z, 22. * uPx / 596.);
+          gl_PointSize = min(
+            (${glsl(L.size)} + aR * ${glsl(L.sizeVariance)}) * ${glsl(sizeScale)} * vA * uPx * .55 / -mv.z,
+            ${glsl(L.maxPixelSize)} * uPx / 596.
+          );
           vRot = aC.z * 6.283 + sin(uTime * 1.7 + aR * 40.) * .25 * uWind;
         }
       `,
@@ -94,7 +101,7 @@ export default function SeasonalFoliage({ cloud, crownY }: Props) {
       `,
     });
     return { g, m, tex };
-  }, [cloud, crownY, U]);
+  }, [cloud, crownY, sizeScale, U]);
 
   useEffect(
     () => () => {

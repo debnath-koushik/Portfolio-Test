@@ -1,4 +1,12 @@
+import { sakuraConfig } from "@/src/config/sakura.config";
+
 export type Rng = () => number;
+
+/** Formats a number as a GLSL float literal (always has a decimal point). */
+export const glsl = (n: number) => (Number.isInteger(n) ? n.toFixed(1) : String(n));
+
+/** Lerp between a config range's min and max. */
+export const inRange = (r: { min: number; max: number }, t: number) => r.min + (r.max - r.min) * t;
 
 /** Linear congruential generator: same seed, same tree, every render. */
 export function createRng(seed: number): Rng {
@@ -49,16 +57,18 @@ export function fbm2D(x: number, y: number, octaves = 4) {
 
 /** Outer radius of the ground patch for a polar angle; irregular, never a clean disc. */
 export function groundRadiusAt(angle: number) {
+  const { radius, edgeVariance } = sakuraConfig.ground;
   const c = Math.cos(angle);
   const s = Math.sin(angle);
   const n = fbm2D(c * 1.3 + 4.1, s * 1.3 - 2.7, 3);
-  return 3.4 + (n - 0.5) * 2.2 + Math.sin(angle * 3 + 0.6) * 0.25;
+  return radius + (n - 0.5) * edgeVariance + Math.sin(angle * 3 + 0.6) * 0.25;
 }
 
 /** Ground height in tree-local space: a gentle mound at the trunk plus soft undulation. */
 export function groundHeightAt(x: number, z: number) {
+  const { moundHeight, undulation: undulationAmount } = sakuraConfig.ground;
   const r2 = x * x + z * z;
-  const mound = 0.16 * Math.exp(-r2 * 0.9);
-  const undulation = (fbm2D(x * 0.55 + 10, z * 0.55 - 3, 3) - 0.5) * 0.22;
+  const mound = moundHeight * Math.exp(-r2 * 0.9);
+  const undulation = (fbm2D(x * 0.55 + 10, z * 0.55 - 3, 3) - 0.5) * undulationAmount;
   return mound + undulation * smoothstep(0.2, 1.4, Math.sqrt(r2));
 }
